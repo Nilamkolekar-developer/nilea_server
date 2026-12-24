@@ -1,4 +1,4 @@
-"""Login tokens and the admin check."""
+"""Login tokens, and who may do what."""
 import base64
 import hashlib
 import hmac
@@ -40,7 +40,7 @@ def find_account(where: str, value: str | int) -> dict | None:
             return account
     with database() as db:
         row = db.execute(f"SELECT * FROM users WHERE {where} = ?", (value,)).fetchone()
-    return {**dict(row), "role": "customer", "hashed": True} if row else None
+    return {**dict(row), "hashed": True} if row else None
 
 
 def password_matches(account: dict, password: str) -> bool:
@@ -85,6 +85,27 @@ def require_user(authorization: str = Header(default="")) -> dict:
     return account
 
 
+def optional_user(authorization: str = Header(default="")) -> dict | None:
+    """The account, or None for a guest or a login that is no longer valid."""
+    try:
+        return require_user(authorization)
+    except HTTPException:
+        return None
+
+
 def require_admin(account: dict = Depends(require_user)) -> None:
+    """The admin or a manager."""
+    if account["role"] not in ("admin", "manager"):
+        raise HTTPException(403, "Only the admin can do this")
+
+
+def require_owner(account: dict = Depends(require_user)) -> None:
+    """Only the admin of the ".env" file, not a manager."""
     if account["role"] != "admin":
         raise HTTPException(403, "Only the admin can do this")
+
+
+def require_delivery(account: dict = Depends(require_user)) -> dict:
+    if account["role"] != "delivery":
+        raise HTTPException(403, "Only a delivery person can do this")
+    return account

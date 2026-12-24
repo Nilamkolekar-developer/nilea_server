@@ -64,6 +64,9 @@ def create_tables() -> None:
                     "WHERE name = ? AND metal = ? AND price = ? AND category = ? AND image IS NULL",
                     (*after[:4], json.dumps(after[4]), *before),
                 )
+        # Pieces that are left. NULL is not counted.
+        if "stock" not in columns:
+            db.execute("ALTER TABLE products ADD COLUMN stock INTEGER")
         db.execute(
             "CREATE TABLE IF NOT EXISTS photos ("
             "kind TEXT NOT NULL, key TEXT NOT NULL, image TEXT NOT NULL, PRIMARY KEY (kind, key))"
@@ -91,15 +94,54 @@ def create_tables() -> None:
             ("location", "TEXT NOT NULL DEFAULT ''"),
             ("paid", "INTEGER NOT NULL DEFAULT 0"),
             ("delivery", "INTEGER NOT NULL DEFAULT 0"),
+            # Razorpay's id and address of the payment page, and the payment.
+            ("payment_link", "TEXT NOT NULL DEFAULT ''"),
+            ("payment_url", "TEXT NOT NULL DEFAULT ''"),
+            ("payment_id", "TEXT NOT NULL DEFAULT ''"),
+            # JSON: step of the order -> time.
+            ("times", "TEXT NOT NULL DEFAULT '{}'"),
+            ("courier", "TEXT NOT NULL DEFAULT ''"),
+            ("tracking", "TEXT NOT NULL DEFAULT ''"),
+            ("tracking_url", "TEXT NOT NULL DEFAULT ''"),
+            # Account that ordered. 0 is a guest.
+            ("user_id", "INTEGER NOT NULL DEFAULT 0"),
+            # Why the customer cancelled or returns it.
+            ("reason", "TEXT NOT NULL DEFAULT ''"),
+            ("refunded", "INTEGER NOT NULL DEFAULT 0"),
+            # Dates like 2026-12-31. The first one shows if there is a delay.
+            ("expected", "TEXT NOT NULL DEFAULT ''"),
+            ("first_expected", "TEXT NOT NULL DEFAULT ''"),
+            ("delay_note", "TEXT NOT NULL DEFAULT ''"),
+            # Date and time when a return is collected.
+            ("pickup", "TEXT NOT NULL DEFAULT ''"),
+            # Code that was used, and the rupees it took off.
+            ("coupon", "TEXT NOT NULL DEFAULT ''"),
+            ("discount", "INTEGER NOT NULL DEFAULT 0"),
+            ("platform_fee", "INTEGER NOT NULL DEFAULT 0"),
+            # The pieces of this order are taken out of the stock.
+            ("stock_taken", "INTEGER NOT NULL DEFAULT 1"),
+            # Account of the delivery person. 0 is nobody.
+            ("rider", "INTEGER NOT NULL DEFAULT 0"),
         ):
             if name not in columns:
                 db.execute(f"ALTER TABLE orders ADD COLUMN {name} {kind}")
+        # "value" is percent or rupees. 0 or '' means no limit.
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS coupons ("
+            "code TEXT PRIMARY KEY, is_percent INTEGER NOT NULL, value INTEGER NOT NULL,"
+            "min_total INTEGER NOT NULL, max_discount INTEGER NOT NULL, ends TEXT NOT NULL,"
+            "once INTEGER NOT NULL, shown INTEGER NOT NULL, created TEXT NOT NULL)"
+        )
         # Ids start at 1001, because the accounts in ".env" use 1 and 2.
         db.execute(
             "CREATE TABLE IF NOT EXISTS users ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,"
             "email TEXT NOT NULL UNIQUE, password TEXT NOT NULL, created TEXT NOT NULL)"
         )
+        # Older databases have no role. Everyone there is a customer.
+        columns = [c["name"] for c in db.execute("PRAGMA table_info(users)")]
+        if "role" not in columns:
+            db.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'customer'")
         if not db.execute("SELECT 1 FROM sqlite_sequence WHERE name = 'users'").fetchone():
             db.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('users', 1000)")
         if first_run:

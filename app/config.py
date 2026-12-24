@@ -41,6 +41,35 @@ DELIVERY_FEE = int(_fee or 0)
 # Orders of this amount or more are delivered free. 0 means never.
 FREE_DELIVERY_FROM = int(os.environ.get("FREE_DELIVERY_FROM") or 0)
 
+# Added to every order, in rupees. 0 hides it.
+PLATFORM_FEE = int(os.environ.get("PLATFORM_FEE") or 0)
+
+# Discounts that customers with an account get by themselves. 0 stops them.
+# Percent off the first order.
+FIRST_ORDER_PERCENT = int(os.environ.get("FIRST_ORDER_PERCENT") or 10)
+# After this many completed orders, one order with this percent off.
+REWARD_EVERY = int(os.environ.get("REWARD_EVERY") or 10)
+REWARD_PERCENT = int(os.environ.get("REWARD_PERCENT") or 5)
+
+# Days from the order to the delivery. The customer sees this date.
+DELIVERY_DAYS = int(os.environ.get("DELIVERY_DAYS") or 7)
+
+# A customer can ask for a return within these days after delivery. 0 is never.
+RETURN_DAYS = int(os.environ.get("RETURN_DAYS") or 7)
+
+# Online payment. Without both keys, the shop sends payment links by hand.
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_API = os.environ.get("RAZORPAY_API", "https://api.razorpay.com")
+_has_keys = bool(RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET)
+# Practice page for testing without keys. Never use it in the real shop.
+DEMO_PAYMENT = not _has_keys and os.environ.get("DEMO_PAYMENT", "").lower() == "yes"
+DEMO_URL = os.environ.get("DEMO_URL", "http://localhost:8090")
+if DEMO_PAYMENT:
+    print("WARNING: practice payments are on. No real money is paid")
+ONLINE_READY = _has_keys or DEMO_PAYMENT
+PAYMENT_IS_TEST = DEMO_PAYMENT or RAZORPAY_KEY_ID.startswith("rzp_test_")
+
 
 def delivery_for(items_total: int) -> int:
     if FREE_DELIVERY_FROM and items_total >= FREE_DELIVERY_FROM:
